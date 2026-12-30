@@ -188,7 +188,7 @@ fun WatchSheet(app: AppState, expanded: Boolean, barPx: Int) {
         val fade = { 1f - kotlin.math.abs(swipe.value) / w * 0.9f }
         // the page behind the video: fades as the sheet folds away, and holds the touches while open
         if (!mini) Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) }.then(if (ytPhone) Modifier.stageLight(true, overTop = false, url = v.thumb) else Modifier.background(c.background))
+            Modifier.fillMaxSize().graphicsLayer { alpha = (1f - f.value * 1.15f).coerceIn(0f, 1f) }.then(if (ytPhone) Modifier.stageLight(true, overTop = false, url = v.thumbSmall) else Modifier.background(c.background))
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             if (LocalLook.current == 3) Backdrop(v.thumb, Modifier.fillMaxWidth().height(560.dp))

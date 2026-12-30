@@ -413,7 +413,7 @@ internal fun rememberShortsRow(app: AppState): List<Video> {
         for (wait in longArrayOf(0, 35_000, 60_000, 120_000)) {
             if (list.isNotEmpty()) break
             kotlinx.coroutines.delay(wait)
-            try { list.addAll(app.rec.shorts(12)) } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (_: Exception) {}
+            try { list.addAll(app.rec.shorts(12, titled = true)) } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e } catch (_: Exception) {}
         }
     }
     return list
@@ -450,7 +450,7 @@ private fun ShortsRowIn(app: AppState, list: List<Video>, edge: androidx.compose
         items(list, key = { it.id }) { v ->
             val shape = Round(if (yt) 24.dp else 12.dp)
             Box((if (yt) Modifier.fan(at, v.id) else Modifier).arrive(v.id, list.indexOf(v), Arrivals.of("shorts-rail")).width(if (yt) 160.dp else if (phone) 172.dp else 200.dp).aspectRatio(9f / 16f).clip(shape).warmOnPress(app, v).tvClickable(shape) { app.watch(v) }) {
-                Img(v.thumb, Modifier.fillMaxSize())
+                Pic(v, Modifier.fillMaxSize())
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xCC000000))))
                 Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
                     Text(titleOf(v, app), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp,
@@ -515,8 +515,7 @@ private fun Pick(app: AppState, v: Video, i: Int, count: Int) {
         Modifier.fillMaxWidth().aspectRatio(if (phone) 16f / 9f else 2.5f).clip(shape)
             .tvClickable(shape) { app.watch(v) },
     ) {
-        Img(v.thumb, Modifier.fillMaxSize())
-        if (!phone) Img(v.thumbHigh, Modifier.fillMaxSize())
+        Pic(v, Modifier.fillMaxSize())
         Box(Modifier.matchParentSize().background(
             if (phone) Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xE6000000))
             else Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color(0x66000000), 1f to Color.Transparent),

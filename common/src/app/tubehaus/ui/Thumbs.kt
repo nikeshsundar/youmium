@@ -48,14 +48,38 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tubehaus.engine.Video
 import coil3.compose.AsyncImage
 
+/** which of a video's pictures ([Video.pictures]) it turned out to have: one YouTube doesn't have isn't asked for again */
+internal object Pics {
+    private val at = Sys.concurrentMap<String, Int>()
+    fun step(v: Video): Int = (at[v.id] ?: 0).coerceAtMost(v.pictures.size - 1)
+    fun missing(v: Video, step: Int) { at[v.id] = maxOf(at[v.id] ?: 0, step + 1) }
+    fun url(v: Video): String = v.pictures[step(v)]
+}
+
+/** a video's picture, sharp; where YouTube has no sharp one the next best takes its place */
 @Composable
-fun Img(url: String, modifier: Modifier = Modifier, crop: Boolean = true) {
+internal fun Pic(v: Video, modifier: Modifier = Modifier) {
+    if (LocalPlatform.current.weak || v.id.isEmpty()) { Img(v.thumb, modifier); return }
+    val all = v.pictures
+    var i by remember(v.id) { mutableStateOf(Pics.step(v)) }
+    Img(all[i.coerceAtMost(all.size - 1)], modifier) { e ->
+        if (i < all.size - 1) {
+            // no connection is no answer: only YouTube's own "there is none" is remembered
+            if (e is coil3.network.HttpException) Pics.missing(v, i)
+            i++
+        }
+    }
+}
+
+@Composable
+fun Img(url: String, modifier: Modifier = Modifier, crop: Boolean = true, onFail: (Throwable) -> Unit = {}) {
     // a new address starts afresh: Coil otherwise keeps showing the last picture until the new one arrives,
     // and the next video's page showed the previous video's picture for a second or two
     androidx.compose.runtime.key(url) {
@@ -75,7 +99,7 @@ fun Img(url: String, modifier: Modifier = Modifier, crop: Boolean = true) {
                 if (st.result.dataSource == coil3.decode.DataSource.MEMORY_CACHE || still) scope.launch { shown.snapTo(1f) }
                 else scope.launch { shown.animateTo(1f, androidx.compose.animation.core.tween(380, easing = Motion.out)) }
             },
-            onError = { scope.launch { shown.snapTo(1f) } },
+            onError = { scope.launch { shown.snapTo(1f) }; onFail(it.result.throwable) },
         )
     }
 }
@@ -178,6 +202,13 @@ internal fun BoxScope.WatchedBadge(tv: Boolean, compact: Boolean = false) {
     }
 }
 
+/** laid out [k] times its room and centred over it: a picture is then loaded at that size, where scaling it up would blur it */
+private fun Modifier.larger(k: Float) = layout { m, c ->
+    val w = c.maxWidth; val h = c.maxHeight
+    val p = m.measure(androidx.compose.ui.unit.Constraints.fixed((w * k).toInt(), (h * k).toInt()))
+    layout(w, h) { p.place((w - p.width) / 2, (h - p.height) / 2) }
+}
+
 /** Thumbnail with the length badge and a red bar for how much you've watched. */
 @Composable
 fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int = 16, shape: androidx.compose.ui.graphics.Shape = Round(rounded.dp), bar: Boolean = true) {
@@ -196,8 +227,7 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
         } else {
             // in Youmium's list the picture lags a little behind its frame, as something further away
             val drift = LocalDrift.current?.takeIf { Moving.extras }
-            Img(v.thumb, if (drift == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
-                scaleX = 1.12f; scaleY = 1.12f
+            Pic(v, if (drift == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().larger(1.12f).graphicsLayer {
                 translationY = -drift().coerceIn(-0.6f, 0.6f) * size.height * 0.1f
             })
         }

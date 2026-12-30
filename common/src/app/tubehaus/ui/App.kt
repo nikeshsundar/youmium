@@ -481,7 +481,7 @@ internal fun Shell(app: AppState) {
                 val barOn = (compact || mid) && cur !is Screen.Watch && cur !is Screen.NowPlaying && !small
                 Box(Modifier.onSizeChanged { barPx = it.height }) {
                     if (barOn) androidx.compose.animation.AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {
-                        PhoneBar(app, root)
+                        PhoneBar(app, root, shorts = now is Screen.Shorts)
                     }
                 }
                 // no tab bar under it (scrolled away, or a tablet's side menu): the mini player and the page stop above
@@ -696,7 +696,7 @@ internal val BAR_SIDE = 12.dp
 internal val BAR_R = 31.dp
 
 @Composable
-private fun PhoneBar(app: AppState, root: Screen?) {
+private fun PhoneBar(app: AppState, root: Screen?, shorts: Boolean = false) {
     val c = MaterialTheme.colorScheme
     val sub = subTabs(app, root)
     // the page of the opened-up tab that is in front (the tab itself when nothing is on top of it)
@@ -710,7 +710,7 @@ private fun PhoneBar(app: AppState, root: Screen?) {
     val m3 = !apple && barSet.phoneBar == "m3"
     // YouTube's own bar: flat on the page's colour, a hairline above, no pill (Settings → Tab bar, or the YouTube design)
     val yt = barSet.phoneBar == "yt"
-    if (ytPhone && (barSet.phoneBar == "" || barSet.phoneBar == "fl")) { KinoBar(app, root); return }
+    if (ytPhone && (barSet.phoneBar == "" || barSet.phoneBar == "fl")) { KinoBar(app, root, shorts); return }
     Column(if (yt) Modifier.fillMaxWidth().background(c.background).drawBehind {
             drawLine(c.outlineVariant.copy(alpha = 0.5f), Offset(0f, 0f), Offset(size.width, 0f), 1f)
         }.windowInsetsPadding(NavigationBarDefaults.windowInsets)

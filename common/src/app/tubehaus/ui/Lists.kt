@@ -289,7 +289,7 @@ fun ItemGrid(
     val kino = ytPhone && !rows
     if (kino) LaunchedEffect(state, list) {
         val pics = HashMap<Any, String>()
-        for (x in list) if (x is Video) pics[x.id] = x.thumb
+        for (x in list) if (x is Video) pics[x.id] = x.thumbSmall
         snapshotFlow {
             state.layoutInfo.visibleItemsInfo.filter { it.key in pics }.minByOrNull { kotlin.math.abs(state.offCentre(it.key)) }?.key
         }.collect { k -> pics[k]?.let { Stage.url = it } }

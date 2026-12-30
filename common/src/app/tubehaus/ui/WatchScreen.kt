@@ -397,7 +397,7 @@ internal fun PlayerBox(
                 }
             }
             !showing -> {
-                if (v != null && !app.store.settings.value.hideThumbs) Img(v.thumbHigh, Modifier.fillMaxSize())
+                if (v != null && !app.store.settings.value.hideThumbs) Pic(v, Modifier.fillMaxSize())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
             }
             else -> VideoArea(app, Modifier.fillMaxSize(), sideGestures = sideGestures, controls = controls)

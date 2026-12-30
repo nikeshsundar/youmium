@@ -25,7 +25,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -241,7 +243,11 @@ object Learn {
     }
 
     fun rememberRelated(store: Store, id: String, related: List<Video>) = store.taste.update { t ->
-        val m = (t.related - id) + (id to related.filter { !it.short && !it.live }.take(20).map { it.meta() })
+        val m = (t.related - id) + (id to related.filter { !it.short && !it.live }.take(20).map { v ->
+            // these lists say "2 days ago": kept as a time, so what is new is still known tomorrow
+            val at = v.publishedAt.takeIf { it > 0 } ?: feedAge(v.publishedText, InnerTube.hl)?.let { now() - it } ?: 0
+            v.meta().copy(published = at)
+        })
         t.copy(related = if (m.size > 40) m.entries.toList().takeLast(40).associate { it.key to it.value } else m)
     }
 
@@ -402,7 +408,7 @@ private const val LIVE_PER_CHANNEL = 3
  */
 class Feed(
     private val store: Store,
-    private val weak: Boolean = false,
+    internal val weak: Boolean = false,
     private val readFeed: suspend (String) -> List<Video> = { YouTube.feed(it) },
     private val readLiveTab: suspend (String) -> ChannelPage = { YouTube.channel(it, YouTube.Tab.LIVE) },
 ) {
@@ -522,6 +528,66 @@ class Feed(
 
 private data class Cand(val v: Video, val src: String, val tag: String? = null)
 
+/** a Short, as far as a history can say: an imported one has no lengths */
+internal fun Meta.isShort() = len in 1..SHORT_MAX || title.contains("#short", ignoreCase = true)
+
+/**
+ * Which of the videos you watched to ask YouTube's own "up next" list for: mostly the latest, liked ones and ones of
+ * channels you like more often, at most two of a channel, none of the [have] ones. Drawn by weight, so each refresh of Home
+ * goes on from other videos.
+ */
+internal fun relatedSeeds(lib: Library, t: Taste, have: Set<String>, n: Int, rnd: Random, not: (Meta) -> Boolean = { false }): List<String> {
+    val liked = lib.likes.mapTo(HashSet()) { it.id }
+    val hidden = t.hiddenChannels.toSet()
+    val from = (lib.hist.take(80) + lib.likes.take(40)).distinctBy { it.id }
+        .filter { it.id !in have && !it.live && !it.isShort() && it.authorId !in hidden && it.id !in lib.dislikes && (t.ch[it.authorId] ?: 0.0) > -1.0 && !not(it) }
+    val left = from.mapIndexed { i, m ->
+        m to (1.0 / (1 + i / 12.0)) * (if (m.id in liked) 1.6 else 1.0) * (1 + (t.ch[m.authorId] ?: 0.0).coerceIn(0.0, 5.0) / 5)
+    }.toMutableList()
+    val out = ArrayList<String>()
+    val perCh = HashMap<String, Int>()
+    while (out.size < n && left.isNotEmpty()) {
+        var x = rnd.nextDouble() * left.sumOf { it.second }
+        val i = left.indexOfFirst { x -= it.second; x <= 0 }.let { if (it < 0) left.size - 1 else it }
+        val m = left.removeAt(i).first
+        if (m.authorId.isNotEmpty() && (perCh[m.authorId] ?: 0) >= 2) continue
+        perCh[m.authorId] = (perCh[m.authorId] ?: 0) + 1
+        out += m.id
+    }
+    return out
+}
+
+/** [ranked] dealt out by [pattern], a letter per place ([kind] says which an item is), each kind in its own order; a kind that has run out leaves its place to the best one left */
+internal fun <T> deal(ranked: List<T>, pattern: String, kind: (T) -> Char): List<T> {
+    val used = BooleanArray(ranked.size)
+    val kinds = ranked.map(kind)
+    val out = ArrayList<T>(ranked.size)
+    val next = HashMap<Char, Int>()
+    var first = 0
+    for (n in ranked.indices) {
+        val k = pattern[n % pattern.length]
+        var i = next[k] ?: 0
+        while (i < ranked.size && (used[i] || kinds[i] != k)) i++
+        next[k] = i
+        while (first < ranked.size && used[first]) first++
+        if (i >= ranked.size) i = first
+        used[i] = true
+        out += ranked[i]
+    }
+    return out
+}
+
+/** the same videos, one channel's not right after each other where another can go between */
+internal fun apart(list: List<Video>, by: Int = 3): List<Video> {
+    val left = list.toMutableList()
+    val out = ArrayList<Video>(list.size)
+    while (left.isNotEmpty()) {
+        val near = out.takeLast(by).mapNotNullTo(HashSet()) { it.channelId.ifEmpty { null } }
+        out += left.removeAt(left.indexOfFirst { it.channelId !in near }.coerceAtLeast(0))
+    }
+    return out
+}
+
 /**
  * Answers kept for [get]'s ttl seconds. A page left early or a request that failed isn't an answer: kept as one,
  * "nothing" stayed for half an hour, and Shorts were gone for everybody on the device (Discord). What was there
@@ -544,7 +610,15 @@ internal class Pools<T> {
     }
 }
 
-class Recommender(private val store: Store, private val feed: Feed) {
+/** [upNext] (YouTube's list beside a video) and [find] (its search) are YouTube's, or a test's */
+class Recommender(
+    private val store: Store,
+    private val feed: Feed,
+    private val upNext: suspend (String) -> List<Video> = { YouTube.details(it).related.filterIsInstance<Video>() },
+    private val find: suspend (String, Boolean) -> List<Video> = { q, shorts ->
+        YouTube.search(q, if (shorts) YouTube.Filter.SHORT else YouTube.Filter.VIDEOS).items.filterIsInstance<Video>()
+    },
+) {
     private val pools = Pools<Cand>()
     /**
      * How often each video was handed to Home this session without being opened: once a little lower, three times much lower, five
@@ -557,10 +631,40 @@ class Recommender(private val store: Store, private val feed: Feed) {
     private suspend fun pool(key: String, ttl: Long, fetch: suspend () -> List<Cand>): List<Cand> = pools.get(key, ttl, fetch = fetch)
 
     private suspend fun search(q: String, src: String, tag: String?, shorts: Boolean): List<Cand> =
-        YouTube.search(q, if (shorts) YouTube.Filter.SHORT else YouTube.Filter.VIDEOS).items
-            .filterIsInstance<Video>()
+        find(q, shorts)
             .filter { if (shorts) it.short || it.lengthSec in 1..SHORT_MAX else !it.short }
             .map { Cand(it, src, tag) }
+
+    // goes on when Home is left or doesn't wait any longer: the next refresh has it
+    private val scope = CoroutineScope(SupervisorJob() + Sys.IO)
+    private val asked = Sys.concurrentMap<String, Long>()
+    private val upNextGate = Semaphore(if (feed.weak) 2 else 4)
+
+    /**
+     * YouTube's own "up next" lists for videos you watched: what its Home is mostly made of. The watch page keeps the list of
+     * each video opened here, but after an import nothing was opened here yet, and Home was left with searches. A few more
+     * with each refresh, eight the first time; Home waits [wait] ms for them at most.
+     */
+    private suspend fun moreRelated(songs: Songs?, mine: Int, wait: Long = 6000) {
+        val t = store.taste.value
+        val lib = store.lib.value
+        val known = t.related.filterValues { it.isNotEmpty() }.keys
+        val not = known + asked.filterValues { now() - it < 3600 }.keys
+        val n = when { feed.weak -> 2; known.size < 8 -> 8; else -> 3 }
+        val seeds = relatedSeeds(lib, t, not, n, rnd) { songs?.has(it.id, it.authorId, it.author) == true }.ifEmpty {
+            // subscriptions and no history: from their newest videos
+            if (lib.hist.isNotEmpty()) emptyList()
+            else feed.cached().filter { !it.short && !it.live && it.id !in not }.distinctBy { it.channelId }.take(30).shuffled(rnd).take(n).map { it.id }
+        }
+        val jobs = seeds.map { id ->
+            asked[id] = now()
+            scope.launch {
+                val list = try { upNextGate.withPermit { upNext(id) } } catch (_: Exception) { return@launch }
+                if (run == mine && list.isNotEmpty()) Learn.rememberRelated(store, id, list)
+            }
+        }
+        withTimeoutOrNull(wait) { jobs.joinAll() }
+    }
 
     /** Starter topics for an empty profile. */
     val topics = listOf(
@@ -594,6 +698,10 @@ class Recommender(private val store: Store, private val feed: Feed) {
         if (!RecSync.on(store.settings.value) && Profiles.active(store).isEmpty() && store.lib.value.hist.size >= 50 &&
             store.taste.value.let { it.ch.size + it.kw.size } < 20) Learn.fromHistory(store, store.lib.value.hist)
         val songs = songs()
+        // the subscriptions and YouTube's lists at the same time
+        val first = async { feed.cached().ifEmpty { feed.all() } }
+        if (store.lib.value.hist.isEmpty()) first.await()
+        moreRelated(songs, mine)
         val t = store.taste.value.let { songs?.outOf(it) ?: it }
         val lib = store.lib.value
         val cands = ArrayList<Cand>()
@@ -602,20 +710,22 @@ class Recommender(private val store: Store, private val feed: Feed) {
         // videos related to what you watched recently (remembered when you watched them)
         for ((_, list) in t.related) cands += list.map { Cand(it.video(), "rel") }
         // subscriptions: the last two weeks
-        val subs = (feed.cached().ifEmpty { feed.all() }).filter { !it.short && now() - it.publishedAt < 14 * 86400 }
+        val subs = first.await().filter { !it.short && now() - it.publishedAt < 14 * 86400 }
         cands += subs.map { Cand(it, "sub") }
         // the words you like: five of your top fifteen, drawn at random by weight (the square root,
         // so the strongest doesn't win every time), so each refresh searches a different mix; and
         // the two you favour at this time of the week
         val top = t.kw.entries.filter { it.value > 0.5 }.sortedByDescending { it.value }.take(15).toMutableList()
         val drawn = ArrayList<String>()
-        while (drawn.size < (if (wide) 9 else 5) && top.isNotEmpty()) {
+        // with YouTube's own lists there is less to search for: a word alone finds anything that has it in its title
+        val plenty = t.related.values.sumOf { it.size } >= 60
+        while (drawn.size < (if (wide) 9 else if (plenty) 2 else 5) && top.isNotEmpty()) {
             var r = rnd.nextDouble() * top.sumOf { sqrt(it.value) }
             val i = top.indexOfFirst { r -= sqrt(it.value); r <= 0 }.let { if (it < 0) top.size - 1 else it }
             drawn += top.removeAt(i).key
         }
         val now = t.kwTime[Learn.bucket()].orEmpty().entries.filter { it.value > 0.8 && it.key !in drawn }
-            .sortedByDescending { it.value }.take(2).map { it.key }
+            .sortedByDescending { it.value }.take(if (plenty && !wide) 1 else 2).map { it.key }
         val liked = drawn + now
         val kwPools = liked.map { kw -> async { pool("kw:$kw", 3600) { search(kw, "kw", kw, false) } } }
         // channels you like but aren't subscribed to
@@ -665,13 +775,16 @@ class Recommender(private val store: Store, private val feed: Feed) {
 
     /**
      * [seeds]: Shorts just watched to the end or liked. YouTube's own Shorts list after each of them
-     * (what its app plays next) joins the pools; without any, the Shorts liked last start it.
+     * (what its app plays next) joins the pools; without any, the Shorts liked and watched last start it.
+     * [titled]: for a row of cards, which would stand there without a word: that list gives ids only.
      */
-    suspend fun shorts(n: Int = 10, skip: Set<String> = emptySet(), seeds: List<String> = emptyList()): List<Video> = withContext(Dispatchers.Default) {
+    suspend fun shorts(n: Int = 10, skip: Set<String> = emptySet(), seeds: List<String> = emptyList(), titled: Boolean = false): List<Video> = withContext(Dispatchers.Default) {
         val t = store.taste.value.let { songs()?.outOf(it) ?: it }
         val lib = store.lib.value
         val cands = ArrayList<Cand>()
-        val from = seeds.ifEmpty { lib.likes.filter { it.len in 1..SHORT_MAX }.map { it.id } }.distinct().take(2)
+        val before = (lib.likes.filter { it.isShort() }.take(10) + lib.hist.filter { it.isShort() }.take(10)).map { it.id }.distinct().shuffled(rnd)
+            .ifEmpty { feed.cached().filter { it.short }.take(10).map { it.id }.shuffled(rnd) }
+        val from = if (titled) emptyList() else (seeds.take(3) + before).distinct().take(if (feed.weak) 2 else 4)
         val reels = from.map { id -> async { pool("reel:$id", 1800) { YouTube.shortsAfter(id).items.map { Cand(it, "reel") } } } }
         cands += feed.cached().filter { it.short }.map { Cand(it, "sub") }
         val likedCh = t.ch.entries.sortedByDescending { it.value }.filter { it.value > 0.5 && it.key !in lib.subs }.map { it.key }.take(6)
@@ -691,6 +804,8 @@ class Recommender(private val store: Store, private val feed: Feed) {
         val hiddenC = t.hiddenChannels.toSet()
         // in a profile of its own, a subscription counts only as much as the profile likes its channel
         val subBonus = if (Profiles.active(store).isEmpty()) 0.6 else 0.0
+        // enough of YouTube's own lists: dealt out with your subscriptions, as its Home and its Shorts are, not all by score
+        val dealt = !focused && items.count { it.src == "rel" || it.src == "reel" } >= (if (shorts) 6 else 40)
         val bonus = mapOf("sub" to subBonus, "rel" to 0.5, "reel" to 0.5, "chan" to 0.4, "near" to 0.35, "kw" to 0.25, "pop" to 0.0)
         // the words you favour at this time of the week
         val nowKw = t.kwTime[Learn.bucket()].orEmpty()
@@ -732,6 +847,12 @@ class Recommender(private val store: Store, private val feed: Feed) {
                 if (focused) continue
                 lower += 0.3
             }
+            // a search brings up years-old and hardly watched ones that have the word: YouTube's Home doesn't
+            if (!shorts && (c.src == "kw" || c.src == "pop")) {
+                val age = if (v.publishedAt > 0) now() - v.publishedAt else feedAge(v.publishedText, InnerTube.hl) ?: 0
+                lower += when { age > 3 * 365 * 86400L -> 0.5; age > 365 * 86400L -> 0.25; else -> 0.0 }
+                if (v.views in 1..999) lower += 0.4
+            }
             // its topic, for the limit per topic: the search word that found it, else its strongest liked word
             topicOf[v.id] = c.tag?.lowercase() ?: (toks + ws).filter { (t.kw[it] ?: 0.0) > 0.5 }.maxByOrNull { t.kw[it] ?: 0.0 }
             val fresh = v.publishedAt > 0 && now() - v.publishedAt < 3 * 86400
@@ -742,7 +863,10 @@ class Recommender(private val store: Store, private val feed: Feed) {
             // the same video from several pools: keep the best score plus a little for each extra pool
             best[v.id] = if (old == null) s to c else (maxOf(old.first, s) + 0.15) to (if (s > old.first) c else old.second)
         }
-        val ranked = best.values.sortedByDescending { it.first }
+        val byScore = best.values.sortedByDescending { it.first }
+        val ranked = if (!dealt) byScore else deal(byScore, if (shorts) "RSRNRC" else "RSRCRSRNRS") {
+            when (it.second.src) { "rel", "reel", "near" -> 'R'; "sub" -> 'S'; "chan" -> 'C'; else -> 'N' }
+        }
         val explore = ranked.filter { it.second.src == "pop" || it.second.src == "kw" }.map { it.second }.shuffled(rnd).toMutableList()
         val out = ArrayList<Video>()
         val perCh = HashMap<String, Int>()
@@ -763,9 +887,9 @@ class Recommender(private val store: Store, private val feed: Feed) {
             if ((t.ch[v.channelId] ?: 0.0) <= -3) return false       // channels you keep skipping
             val w = wordsOf(v.title)
             if (words.any { alike(it, w) }) return false
-            // at most three of one topic in the first twenty, so one interest can't fill the page
+            // at most three of one topic in the first twenty (six among YouTube's own), so one interest can't fill the page
             val topic = topicOf[v.id]
-            if (!focused && topic != null && out.size < 20 && (perTopic[topic] ?: 0) >= 3) return false
+            if (!focused && topic != null && out.size < 20 && (perTopic[topic] ?: 0) >= (if (dealt) 6 else 3)) return false
             if (topic != null) perTopic[topic] = (perTopic[topic] ?: 0) + 1
             words += w
             out += v; ids += v.id
@@ -774,13 +898,13 @@ class Recommender(private val store: Store, private val feed: Feed) {
         }
         for ((_, c) in ranked) {
             if (out.size >= n) break
-            if (!focused && out.size % 5 == 4) {        // every 5th slot: something new (not in a focused Home)
+            if (!focused && !dealt && out.size % 5 == 4) {        // every 5th slot: something new (not in a focused Home)
                 while (explore.isNotEmpty()) if (take(explore.removeAt(explore.size - 1))) break
                 if (out.size >= n) break
             }
             take(c)
         }
-        return out
+        return if (dealt) apart(out) else out
     }
 
     private fun gauss(): Double {
@@ -793,6 +917,6 @@ class Recommender(private val store: Store, private val feed: Feed) {
     fun clearCache() = pools.clear()
 
     /** for another person: what was shown to the last one, and why, doesn't count for them */
-    fun startOver() { run++; pools.clear(); impressions.clear(); sources.clear() }
+    fun startOver() { run++; pools.clear(); impressions.clear(); sources.clear(); asked.clear() }
     @Volatile private var run = 0
 }

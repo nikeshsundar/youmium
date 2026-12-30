@@ -426,7 +426,7 @@ private fun ShortPage(app: AppState, v: Video, s: Stream?, active: Boolean) {
             // the video plays behind the page (ShortsScreen): its picture only until it starts
             // it fades away as the video starts under it, rather than vanishing in one frame
             AnimatedVisibility(!app.store.settings.value.hideThumbs && !(mine && (player.advancing(st) || begun)), Modifier.fillMaxSize(),
-                enter = fadeIn(tween(0)), exit = fadeOut(tween(260))) { Img(v.thumb, Modifier.fillMaxSize()) }
+                enter = fadeIn(tween(0)), exit = fadeOut(tween(260))) { Pic(v, Modifier.fillMaxSize()) }
             // paused: a play sign that pops in (and shrinks away when it plays again)
             AnimatedVisibility(mine && !st.playing && !st.buffering, Modifier.align(Alignment.Center),
                 enter = fadeIn(tween(Motion.SHORT)) + scaleIn(spring(dampingRatio = 0.55f, stiffness = 600f), initialScale = 1.4f),

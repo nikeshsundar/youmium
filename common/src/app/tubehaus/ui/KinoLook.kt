@@ -214,7 +214,7 @@ internal fun KinoCard(v: Video, app: AppState, queue: List<Video>, earlier: List
     fun open() {
         // where the picture is now, tilt and all: it flies from there into the player
         spot[0]?.takeIf { it.isAttached && !hide && Moving.any }?.let {
-            Stage.flight = Flight(v.thumb, Rect(it.localToWindow(Offset.Zero), it.localToWindow(Offset(it.size.width.toFloat(), it.size.height.toFloat()))))
+            Stage.flight = Flight(Pics.url(v), Rect(it.localToWindow(Offset.Zero), it.localToWindow(Offset(it.size.width.toFloat(), it.size.height.toFloat()))))
         }
         app.watch(v, queue, before = earlier)
     }
@@ -318,7 +318,9 @@ internal fun dropEnds(i: Int, n: Int): Pair<Float, Float> { val all = n - 1 + OP
  * drop's front runs ahead and its tail catches up, so it stretches thin and pulls itself together again.
  */
 @Composable
-internal fun KinoBar(app: AppState, root: Screen?) {
+internal fun KinoBar(app: AppState, page: Screen?, shorts: Boolean = false) {
+    // a Short opened from another page: its own tab is the lit one
+    val root = if (shorts) Screen.Shorts else page
     val c = MaterialTheme.colorScheme
     val night = c.background.luminance() < 0.5f
     val list = tabs(app, phone = true)
@@ -337,17 +339,17 @@ internal fun KinoBar(app: AppState, root: Screen?) {
         launch { end.animateTo(r, if (onward) front else tail) }
     }
     val shape = Round(31.dp)
-    // Shorts are on black in the light theme too
-    val under = if (root == Screen.Shorts) Color.Black else c.background
-    Column(Modifier.fillMaxWidth().drawBehind {
+    val under = c.background
+    // Shorts: nothing floats over the video. The bar is a plain black strip under it, slimmer, and hides the page below
+    Column((if (shorts) Modifier.fillMaxWidth().background(Color.Black) else Modifier.fillMaxWidth().drawBehind {
         // the list fades out under the bar
         drawRect(Brush.verticalGradient(listOf(under.copy(alpha = 0f), under.copy(alpha = 0.85f))))
-    }.windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)) {
-        Row(Modifier.fillMaxWidth().height(62.dp)
+    }).windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(start = 16.dp, end = 16.dp, top = if (shorts) 6.dp else 10.dp, bottom = if (shorts) 4.dp else 10.dp)) {
+        Row((if (shorts) Modifier.fillMaxWidth().height(44.dp) else Modifier.fillMaxWidth().height(62.dp)
             .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
             .clip(shape).background(if (night) Color(0xFF1D1D20) else Color.White)
             .border(0.7.dp, c.onSurface.copy(alpha = if (night) 0.1f else 0.06f), shape)
-            .padding(7.dp)
+            .padding(7.dp))
             .drawBehind {
                 val rtl = layoutDirection == LayoutDirection.Rtl
                 val l = start.value.coerceIn(-0.03f, 1f) * size.width
@@ -362,20 +364,20 @@ internal fun KinoBar(app: AppState, root: Screen?) {
             for ((i, t) in list.withIndex()) {
                 val sel = i == at
                 val share by animateFloatAsState(if (sel) OPEN_TAB else 1f, if (Moving.any) spring(0.8f, 330f) else snap(), label = "share")
-                KinoTab(t, sel, Modifier.weight(share.coerceAtLeast(0.5f))) { app.go(t.screen) }
+                KinoTab(t, sel, Modifier.weight(share.coerceAtLeast(0.5f)), black = shorts) { app.go(t.screen) }
             }
         }
     }
 }
 
 @Composable
-private fun KinoTab(t: Tab, sel: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun KinoTab(t: Tab, sel: Boolean, modifier: Modifier, black: Boolean = false, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val dip by animateFloatAsState(if (pressed) 0.8f else 1f, spring(dampingRatio = 0.42f, stiffness = 520f), label = "dip")
-    val ink by animateColorAsState(if (sel) Color.White else c.onSurfaceVariant, tween(Motion.MEDIUM), label = "ink")
+    val ink by animateColorAsState(if (sel) Color.White else if (black) Color(0xFFB4B4B8) else c.onSurfaceVariant, tween(Motion.MEDIUM), label = "ink")
     // the open tab's icon hops as the drop comes in under it
     val hop = remember { Animatable(0f) }
     var was by remember { mutableStateOf(sel) }

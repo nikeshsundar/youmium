@@ -26,7 +26,17 @@ data class Video(
     val section: String = "",
 ) : Item {
     val thumb: String get() = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
-    val thumbHigh: String get() = "https://i.ytimg.com/vi/$id/maxresdefault.jpg"
+    /** 1280 × 720; not every old video has one ([pictures]) */
+    val thumbHigh: String get() = "https://i.ytimg.com/vi/$id/hq720.jpg"
+    /** small and without black bars: enough to read a colour from */
+    val thumbSmall: String get() = "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+
+    /**
+     * Its picture, the sharpest first; the last one every video has. [thumb] alone is 480 wide with black bars, a blur over a
+     * phone's width, and of a Short it holds a strip 200 wide: those have an upright picture of their own.
+     */
+    val pictures: List<String> get() =
+        (if (short) listOf("oardefault", "oar2") else emptyList()).map { "https://i.ytimg.com/vi/$id/$it.jpg" } + thumbHigh + thumb
 }
 
 data class Channel(
