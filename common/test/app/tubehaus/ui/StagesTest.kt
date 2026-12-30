@@ -3,7 +3,7 @@ package app.tubehaus.ui
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** what each version of Youmium brings */
+/** versions compared */
 class StagesTest {
     private fun at(v: String) = listOf("1.0", "1.5", "2.0").map { Stages.reached(v, it) }
 

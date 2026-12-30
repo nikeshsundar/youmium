@@ -1,5 +1,4 @@
-# Puts out the next version of Youmium on its day (releases/plan.txt): every test, the signed APK, the release.
-# It looks once a day, and does nothing when no version is due. By hand: Actions → Release → Run workflow.
+# Runs every test, builds and signs the APK, checks it, and publishes the release.
 name: Release
 
 on:
@@ -23,16 +22,18 @@ jobs:
         with:
           ref: main
 
-      - name: Is a version due?
+      - name: Which version
         id: next
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_PLAN: ${{ secrets.RELEASE_PLAN }}
         run: |
+          if [ -z "$RELEASE_PLAN" ]; then echo "::error::Add the secret RELEASE_PLAN: Settings → Secrets and variables → Actions"; exit 1; fi
           out=$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName | ltrimstr("v")')
           next=$(releases/next.sh "$(date -u +%F)" "$out")
-          if [ -z "$next" ]; then echo "Nothing is due today." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if [ -z "$next" ]; then echo "Nothing to do." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           read -r version code <<< "$next"
-          test -s "releases/$version.md" || { echo "::error::releases/$version.md, the text of the release, is missing"; exit 1; }
+          releases/notes.sh "$version" > "$RUNNER_TEMP/notes.md"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
 
@@ -101,7 +102,7 @@ jobs:
           git config user.email 196971925+nikeshsundar@users.noreply.github.com
           git add gradle.properties common/src/app/tubehaus/ui/YouLook.kt
           git diff --cached --quiet || { git commit -q -m "Youmium $VERSION"; git push origin HEAD:main; }
-          gh release create "v$VERSION" "Youmium-$VERSION.apk" --target "$(git rev-parse HEAD)" --title "Youmium $VERSION" --notes-file "releases/$VERSION.md"
+          gh release create "v$VERSION" "Youmium-$VERSION.apk" --target "$(git rev-parse HEAD)" --title "Youmium $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           echo "Youmium $VERSION is out." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean up
