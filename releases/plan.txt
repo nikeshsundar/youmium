@@ -1,0 +1,9 @@
+# When each version comes out. .github/workflows/release.yml reads this every day.
+# To move one, change its date. To hold one back, put # in front of its line.
+# A fix gets a line of its own between two others, with a build number between theirs (0.5.1 2027-01-02 81).
+#
+# version  date (from then on)  build number (always going up)
+0.5        2026-12-30           80
+1.0        2027-01-06           100
+1.5        2027-01-13           150
+2.0        2027-01-20           200

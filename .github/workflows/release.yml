@@ -1,0 +1,109 @@
+# Puts out the next version of Youmium on its day (releases/plan.txt): every test, the signed APK, the release.
+# It looks once a day, and does nothing when no version is due. By hand: Actions → Release → Run workflow.
+name: Release
+
+on:
+  schedule:
+    - cron: "37 3 * * *"   # 9:07 in India
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    if: github.repository == 'nikeshsundar/youmium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Is a version due?
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName | ltrimstr("v")')
+          next=$(releases/next.sh "$(date -u +%F)" "$out")
+          if [ -z "$next" ]; then echo "Nothing is due today." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          read -r version code <<< "$next"
+          test -s "releases/$version.md" || { echo "::error::releases/$version.md, the text of the release, is missing"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: The signing key
+        if: steps.next.outputs.version
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the secrets KEYSTORE_B64 and KEYSTORE_PASSWORD: Settings → Secrets and variables → Actions"; exit 1
+          fi
+          printf %s "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/setup-java@v4
+        if: steps.next.outputs.version
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Make it that version
+        if: steps.next.outputs.version
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          CODE: ${{ steps.next.outputs.code }}
+        run: releases/set-version.sh "$VERSION" "$CODE"
+
+      - name: Test
+        if: steps.next.outputs.version
+        run: ./gradlew --no-daemon --console=plain :android:testReleaseUnitTest
+
+      - name: Build
+        if: steps.next.outputs.version
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          TUBEHAUS_KEYSTORE: ${{ runner.temp }}/release.jks
+          TUBEHAUS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          TUBEHAUS_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          TUBEHAUS_KEY_ALIAS: kino
+        run: |
+          ./gradlew --no-daemon --console=plain -Parm64=true :android:assembleRelease
+          mv android/build/outputs/apk/release/android-release.apk "Youmium-$VERSION.apk"
+
+      - name: Check the APK
+        if: steps.next.outputs.version
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          CODE: ${{ steps.next.outputs.code }}
+          # the key every version is signed with: with another one, phones refuse the update
+          CERT: 7831336e7c1069bd3cc6be449d0aa3a162dea62bb96c89684745beda5c7d1f18
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "Youmium-$VERSION.apk" | tee certs.txt
+          grep -q "SHA-256 digest: $CERT" certs.txt
+          "$tools/aapt2" dump badging "Youmium-$VERSION.apk" > badging.txt
+          grep "^package: name='io.github.nikeshsundar.kino' versionCode='$CODE' versionName='$VERSION'" badging.txt
+
+      - name: Put it out
+        if: steps.next.outputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          # the code of the release is the code it was built from
+          git config user.name nikeshsundar
+          git config user.email 196971925+nikeshsundar@users.noreply.github.com
+          git add gradle.properties common/src/app/tubehaus/ui/YouLook.kt
+          git diff --cached --quiet || { git commit -q -m "Youmium $VERSION"; git push origin HEAD:main; }
+          gh release create "v$VERSION" "Youmium-$VERSION.apk" --target "$(git rev-parse HEAD)" --title "Youmium $VERSION" --notes-file "releases/$VERSION.md"
+          echo "Youmium $VERSION is out." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
