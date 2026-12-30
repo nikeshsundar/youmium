@@ -3,13 +3,13 @@
 An Android app for watching YouTube, with its own animated design. No account, no ads, no tracking. Your subscriptions,
 history and recommendations stay on your phone.
 
-**Version 0.5.1.** An early version: expect rough edges.
+**Version 0.5.** The first step towards 2.0: expect rough edges.
 
 <p>
 <img src="docs/youmium/home.jpg" width="190" alt="Home">
 <img src="docs/youmium/scroll.jpg" width="190" alt="Home, scrolled">
-<img src="docs/youmium/premium.jpg" width="190" alt="The Premium page">
-<img src="docs/youmium/onthego.jpg" width="190" alt="On the go">
+<img src="docs/youmium/subscriptions.jpg" width="190" alt="Subscriptions">
+<img src="docs/youmium/you.jpg" width="190" alt="You">
 </p>
 
 *The screens show made-up sample videos.*
@@ -18,11 +18,20 @@ history and recommendations stay on your phone.
 
 - Pages take the colour of the video you are looking at, cards turn like a wheel as you scroll, and a tapped video's
   picture flies up into the player
-- Background play, picture-in-picture (Shorts too), downloads, jump ahead, up to 4K
-- **Auto speed:** slow talk and silences play faster, going by the captions
-- **On the go:** a screen of big buttons
+- Background play, picture-in-picture, downloads, jump ahead, up to 4K
 - New videos from your subscriptions, with notifications, and a Home that learns on the phone
 - Imports your subscriptions and history from Google Takeout's .zip as it is
+
+## What comes next
+
+| Version | What it brings |
+| --- | --- |
+| **0.5** (now) | The new design, the basics above, Google Takeout import |
+| **1.0** | **Auto speed:** slow talk and silences play faster, going by the captions |
+| **1.5** | **On the go**, a screen of big buttons, and **Shorts in a small window** |
+| **2.0** | **Premium, built in:** every benefit on one page, each with its switch |
+
+Fixes come in between, as soon as they are ready.
 
 ## Install
 
@@ -49,7 +58,7 @@ your own key.
 Youmium is a changed version of [TubeHaus](https://github.com/biolend83/tubehaus) (branch `android-app`, 3.1.0) by
 biolend83 and contributors, who made the video player, the engine and most of the app. Changed since 30 December 2026 by
 nikeshsundar: the phone design, name, icon and app id; Auto speed, On the go, picture-in-picture for Shorts and .zip
-import are added; the Music pages are taken out of the menus. TubeHaus's makers have nothing to do with this version, so
+import are added step by step; the Music pages are taken out of the menus. TubeHaus's makers have nothing to do with this version, so
 please don't report its problems to them.
 
 ## Licence

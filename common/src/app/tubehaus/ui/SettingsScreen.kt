@@ -694,7 +694,7 @@ private fun SettingsRows(
                 SItem(tr("Equalizer & effects"), tr("Presets and a 10-band equalizer, stereo width, balance, night mode")) { app.playback.soundOpen = true }
             }
         }
-        if (app.platform.touch && !app.platform.tv) r.row("player", tr("Auto speed") + " premium captions slow talk silence faster") {
+        if (Stages.autoSpeed && app.platform.touch && !app.platform.tv) r.row("player", tr("Auto speed") + " premium captions slow talk silence faster") {
             Toggle(tr("Auto speed"), tr("Slow talk and silences play faster, going by the captions"), s.autoSpeed) { b -> set { it.copy(autoSpeed = b) } }
         }
         // ------------------------------------------------------------------ focus

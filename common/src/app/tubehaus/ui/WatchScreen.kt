@@ -775,12 +775,12 @@ private fun Actions(app: AppState, v: Video, has: (String) -> Boolean) {
             }
           }
         }
-        if (yt && !pb.stream?.captions.isNullOrEmpty() && !v.live) item {
+        if (yt && Stages.autoSpeed && !pb.stream?.captions.isNullOrEmpty() && !v.live) item {
             val on = app.store.settings.state.collectAsState().value.autoSpeed
             val x = AutoSpeed.now
             ActionChip(Sym.Speed.outline, tr("Auto speed") + if (on && x > 0f) " " + speedText(x) else "", on = on) { app.store.settings.update { it.copy(autoSpeed = !on) } }
         }
-        if (yt) item { ActionChip(Sym.VolumeUp.outline, tr("On the go")) { app.onTheGo = true } }
+        if (yt && Stages.onTheGo) item { ActionChip(Sym.VolumeUp.outline, tr("On the go")) { app.onTheGo = true } }
         if (has("later")) item { ActionChip(if (saved) Sym.WatchLater.fill else Sym.WatchLater.outline, tr("Watch later"), on = saved) { app.store.setInList("wl", v, !saved) } }
         if (has("save")) item { ActionChip(Sym.LibraryAdd.outline, tr("Save")) { pick = true } }
         if (has("share")) item { ActionChip(Sym.Share.outline, tr("Share")) { app.share(v.title, app.videoLink(v.id)) } }

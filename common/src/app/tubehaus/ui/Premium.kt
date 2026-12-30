@@ -510,13 +510,13 @@ private fun AppState.launchSmart(force: Boolean = false) {
  */
 @Composable
 fun PerksScreen(app: AppState) {
-    if (ytPhone) { PremiumPage(app); return }
+    if (ytPhone && Stages.premiumPage) { PremiumPage(app); return }
     val s by app.store.settings.state.collectAsState()
     fun set(f: (app.tubehaus.data.Settings) -> app.tubehaus.data.Settings) = app.store.settings.update(f)
     val touch = app.platform.touch
     val android = app.platform.name == "android"
     Narrow {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalUnderBar.current), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 8.dp).clip(Round(20.dp))

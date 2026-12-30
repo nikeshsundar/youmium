@@ -256,7 +256,7 @@ fun App(app: AppState) {
                     app.crash?.let { CrashDialog(app, it) }
                     if (!app.extra) SmartDownloads(app)
                     if (!app.extra) SleepWatch(app)
-                    if (!app.extra) AutoSpeedRunner(app)
+                    if (!app.extra && Stages.autoSpeed) AutoSpeedRunner(app)
                     app.offline.asking?.let { OfflineDialog(app, it) }
                     if (app.playback.soundOpen) SoundDialog(app) { app.playback.soundOpen = false }
                 }
@@ -630,7 +630,7 @@ internal fun Shell(app: AppState) {
     }
     if (sheet && cur !is Screen.Shorts) WatchSheet(app, expanded = now is Screen.Watch, barPx = barPx)
     if (kino) FlyingPicture(app)
-    OnTheGo(app)
+    if (Stages.onTheGo) OnTheGo(app)
     if (shortsOver) Box(Modifier.fillMaxSize().padding(bottom = if (small) 0.dp else with(dens) { barPx.toDp() })
         .then(if (swipeBack) backSwipe else Modifier).graphicsLayer { translationX = edge.value * size.width }) { ShortsScreen(app) }
     if (guideOver && deskBar) GuideOverlay(app, cur, root, tabs(app, phone = false)) { guideOver = false }

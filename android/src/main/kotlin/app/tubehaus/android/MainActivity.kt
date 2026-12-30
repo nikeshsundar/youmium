@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
         (!state.playback.music || state.playback.withVideo) && pipOnLeave()
 
     /** a Short on screen and playing: it goes small as well, upright (Premium's Shorts picture-in-picture) */
-    private fun watchingShort() = state.current is app.tubehaus.ui.Screen.Shorts && !state.platform.tv && state.casting.link == null &&
+    private fun watchingShort() = app.tubehaus.ui.Stages.shortsWindow && state.current is app.tubehaus.ui.Screen.Shorts && !state.platform.tv && state.casting.link == null &&
         state.player.state.value.playing && pipOnLeave()
 
     /** a TV goes small on leaving only with Background play on: off, a TV's own menus (Philips' picture settings,
