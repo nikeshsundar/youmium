@@ -104,7 +104,10 @@ class JsonFile<T>(private val file: Path, private val ser: KSerializer<T>, priva
 
     /** what the file held all along takes the place of what is in memory since a start that couldn't read it */
     private fun reread() {
-        val was = read(file)
+        var was = read(file)
+        // it was there at the start: gone now, it may only be on its way back (put in place again by whatever held it).
+        // Taken at once for no file at all, everything in it was forgotten, and an empty one written over it
+        for (i in 1..5) { if (was != null) break; runBlocking { delay(50) }; was = read(file) }
         unread = false
         if (was != null) { flow.value = was.v; written = flow.value }
     }

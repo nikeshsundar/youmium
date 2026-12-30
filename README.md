@@ -3,7 +3,7 @@
 An Android app for watching YouTube, with its own animated design. No account, no ads, no tracking. Your subscriptions,
 history and recommendations stay on your phone.
 
-**Version 0.5.** An early version: expect rough edges.
+**Version 0.5.1.** An early version: expect rough edges.
 
 <p>
 <img src="docs/youmium/home.jpg" width="190" alt="Home">

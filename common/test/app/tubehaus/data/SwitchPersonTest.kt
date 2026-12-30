@@ -112,6 +112,23 @@ class SwitchPersonTest {
         restarted().let { it.switchPerson(""); assertEquals(setOf("mine"), subs(it)) }
     }
 
+    /** held at the start, then away for a moment as it is put back: that isn't the same as no file */
+    @Test fun aFileOnItsWayBackIsWaitedFor() {
+        store.switchPerson(second)
+        store.setPin(second, "1234")
+        val away = File(dir, "away.json")
+        assertTrue(people.renameTo(away)); people.mkdir()
+        val s = restarted()
+        assertTrue(people.delete())
+        val back = Thread { Thread.sleep(100); away.renameTo(people) }.apply { start() }
+        s.flush()
+        back.join()
+        for (x in listOf(s, restarted())) {
+            assertEquals(second, x.people.value.current)
+            assertTrue(x.hasPin(second))
+        }
+    }
+
     private val people get() = File(dir, "people.json")
     private fun follow(id: String, s: Store = store) = s.lib.update { it.copy(subs = it.subs + (id to Sub(id))) }
     /** people.json as it is in the middle of the first person's switch to the second */

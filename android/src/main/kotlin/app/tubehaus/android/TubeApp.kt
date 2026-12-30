@@ -1,5 +1,7 @@
 package app.tubehaus.android
 
+import app.tubehaus.ui.APP_NAME
+import app.tubehaus.ui.APP_VERSION
 import app.tubehaus.ui.Quiet
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -59,7 +61,7 @@ class TubeApp : Application() {
             runCatching {
                 val dir = File(filesDir, "tubehaus").apply { mkdirs() }
                 File(dir, "crash.txt").writeText(
-                    "TubeHaus ${app.tubehaus.ui.VERSION} · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+                    "${APP_NAME} ${APP_VERSION} (TubeHaus ${app.tubehaus.ui.VERSION}) · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}) · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
                         "thread ${t.name}\n" + e.stackTraceToString().take(12_000),
                 )
             }
@@ -231,7 +233,7 @@ class AndroidPlatform(private val app: Application) : Platform {
             app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
     override fun startPip() { activity?.startPip() }
 
-    /** a saved part of a video (#650): into Movies/TubeHaus with MediaStore, where the gallery and other apps see it */
+    /** a saved part of a video (#650): into Movies/Youmium with MediaStore, where the gallery and other apps see it */
     override fun keepClip(path: String): String? {
         if (Build.VERSION.SDK_INT < 29) { mediaChanged(path); return path }
         val src = java.io.File(path)
@@ -239,7 +241,7 @@ class AndroidPlatform(private val app: Application) : Platform {
             val values = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, src.name)
                 put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/TubeHaus")
+                put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/" + APP_NAME)
                 put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)   // the gallery shows it once it is whole
             }
             val r = app.contentResolver
@@ -252,17 +254,17 @@ class AndroidPlatform(private val app: Application) : Platform {
                 throw e
             }
             src.delete()
-            android.os.Environment.DIRECTORY_MOVIES + "/TubeHaus/" + src.name
+            android.os.Environment.DIRECTORY_MOVIES + "/" + APP_NAME + "/" + src.name
         }.getOrNull() ?: path.also { mediaChanged(it) }
     }
 
-    /** the Screenshot button: into Pictures/TubeHaus with MediaStore (no permission needed on Android 10+), and the clipboard */
+    /** the Screenshot button: into Pictures/Youmium with MediaStore (no permission needed on Android 10+), and the clipboard */
     override fun saveScreenshot(png: String, name: String): String? = runCatching {
         if (Build.VERSION.SDK_INT < 29) return null
         val values = android.content.ContentValues().apply {
             put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
             put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/TubeHaus")
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + APP_NAME)
         }
         val r = app.contentResolver
         val uri = r.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
