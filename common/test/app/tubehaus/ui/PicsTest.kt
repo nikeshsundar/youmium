@@ -15,7 +15,7 @@ class PicsTest {
 
     @Test fun oneThatIsMissingIsNotAskedForAgain() {
         val v = Video("ccccccccccc", "")
-        assertEquals(v.thumbHigh, Pics.url(v))
+        assertEquals(v.pictures[0], Pics.url(v))
         Pics.missing(v, 0)
         assertEquals(v.thumb, Pics.url(v))
         // never past the last

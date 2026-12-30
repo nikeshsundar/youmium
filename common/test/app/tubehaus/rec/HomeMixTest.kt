@@ -33,7 +33,7 @@ class HomeMixTest {
     @Test fun anImportedHistoryBringsYouTubesOwnLists() = runBlocking {
         val s = store(Library(hist = hist(60), subs = (1..12).associate { "UCs$it" to Sub("Sub $it") }))
         val asked = ConcurrentLinkedQueue<String>()
-        val rec = Recommender(s, feed(s), { asked += it; next(it) }, { q, _ -> (0 until 20).map { Video("$q-k$it", "$q found$it", channelId = "UCk$q$it") } })
+        val rec = Recommender(s, feed(s), { asked += it; next(it) }, { q, _ -> (0 until 20).map { Video("$q-k$it", "$q found$it", channelId = "UCk$q$it") } }, polish = true)
         val home = withTimeout(20_000) { rec.home(30) }
         assertEquals(8, asked.size)
         assertEquals(8, s.taste.value.related.size)
@@ -55,14 +55,14 @@ class HomeMixTest {
 
     @Test fun subscriptionsAloneDoToo() = runBlocking {
         val s = store(Library(subs = (1..12).associate { "UCs$it" to Sub("Sub $it") }))
-        val rec = Recommender(s, feed(s), ::next, { _, _ -> emptyList() })
+        val rec = Recommender(s, feed(s), ::next, { _, _ -> emptyList() }, polish = true)
         assertTrue(withTimeout(20_000) { rec.home(30) }.count { "-r" in it.id } >= 10)
     }
 
     @Test fun aListThatNeverComesOrFailsDoesntHoldHomeUp() = runBlocking {
         val s = store(Library(hist = hist(60), subs = (1..12).associate { "UCs$it" to Sub("Sub $it") }))
         var n = 0
-        val rec = Recommender(s, feed(s), { if (n++ % 2 == 0) throw IllegalStateException("no") else awaitCancellation() }, { _, _ -> emptyList() })
+        val rec = Recommender(s, feed(s), { if (n++ % 2 == 0) throw IllegalStateException("no") else awaitCancellation() }, { _, _ -> emptyList() }, polish = true)
         assertTrue(withTimeout(12_000) { rec.home(30) }.size >= 20)
     }
 

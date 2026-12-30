@@ -481,7 +481,7 @@ internal fun Shell(app: AppState) {
                 val barOn = (compact || mid) && cur !is Screen.Watch && cur !is Screen.NowPlaying && !small
                 Box(Modifier.onSizeChanged { barPx = it.height }) {
                     if (barOn) androidx.compose.animation.AnimatedVisibility(navShown || !autoHide, enter = expandVertically(), exit = shrinkVertically()) {
-                        PhoneBar(app, root, shorts = now is Screen.Shorts)
+                        PhoneBar(app, root, shorts = Stages.polish && now is Screen.Shorts)
                     }
                 }
                 // no tab bar under it (scrolled away, or a tablet's side menu): the mini player and the page stop above

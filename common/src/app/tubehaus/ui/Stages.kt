@@ -6,6 +6,7 @@ object Stages {
     val onTheGo = reached(APP_VERSION, "1.5")
     val shortsWindow = reached(APP_VERSION, "1.5")
     val premiumPage = reached(APP_VERSION, "2.0")
+    val polish = reached(APP_VERSION, "2.5")
 
     /** whether version [now] is [step] or later ("1.10" comes after "1.5") */
     internal fun reached(now: String, step: String): Boolean {

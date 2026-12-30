@@ -300,7 +300,7 @@ fun HeroCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
             .aspectRatio(if (phone) 16f / 9f else 2.6f)
             .clip(shape).tvClickable(shape, onLongClick = { menu.value = true }) { app.watch(v, queue) },
     ) {
-        Pic(v, Modifier.fillMaxSize())
+        Pic(v, Modifier.fillMaxSize(), plain = if (phone || app.platform.weak) v.thumb else v.thumbHigh)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xD9000000))))
         if (watched) WatchedBadge(tv = LocalPlatform.current.tv)
         val label = v.badge()

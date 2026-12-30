@@ -65,8 +65,8 @@ internal object Pics {
 
 /** a video's picture, sharp; where YouTube has no sharp one the next best takes its place */
 @Composable
-internal fun Pic(v: Video, modifier: Modifier = Modifier) {
-    if (LocalPlatform.current.weak || v.id.isEmpty()) { Img(v.thumb, modifier); return }
+internal fun Pic(v: Video, modifier: Modifier = Modifier, plain: String = v.thumb) {
+    if (!Stages.polish || LocalPlatform.current.weak || v.id.isEmpty()) { Img(plain, modifier); return }
     val all = v.pictures
     var i by remember(v.id) { mutableStateOf(Pics.step(v)) }
     Img(all[i.coerceAtMost(all.size - 1)], modifier) { e ->
@@ -227,7 +227,8 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
         } else {
             // in Youmium's list the picture lags a little behind its frame, as something further away
             val drift = LocalDrift.current?.takeIf { Moving.extras }
-            Pic(v, if (drift == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().larger(1.12f).graphicsLayer {
+            Pic(v, if (drift == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().then(if (Stages.polish) Modifier.larger(1.12f) else Modifier).graphicsLayer {
+                if (!Stages.polish) { scaleX = 1.12f; scaleY = 1.12f }
                 translationY = -drift().coerceIn(-0.6f, 0.6f) * size.height * 0.1f
             })
         }

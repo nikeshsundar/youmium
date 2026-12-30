@@ -214,7 +214,7 @@ internal fun KinoCard(v: Video, app: AppState, queue: List<Video>, earlier: List
     fun open() {
         // where the picture is now, tilt and all: it flies from there into the player
         spot[0]?.takeIf { it.isAttached && !hide && Moving.any }?.let {
-            Stage.flight = Flight(Pics.url(v), Rect(it.localToWindow(Offset.Zero), it.localToWindow(Offset(it.size.width.toFloat(), it.size.height.toFloat()))))
+            Stage.flight = Flight(if (Stages.polish) Pics.url(v) else v.thumb, Rect(it.localToWindow(Offset.Zero), it.localToWindow(Offset(it.size.width.toFloat(), it.size.height.toFloat()))))
         }
         app.watch(v, queue, before = earlier)
     }
@@ -339,7 +339,7 @@ internal fun KinoBar(app: AppState, page: Screen?, shorts: Boolean = false) {
         launch { end.animateTo(r, if (onward) front else tail) }
     }
     val shape = Round(31.dp)
-    val under = c.background
+    val under = if (root == Screen.Shorts) Color.Black else c.background
     // Shorts: nothing floats over the video. The bar is a plain black strip under it, slimmer, and hides the page below
     Column((if (shorts) Modifier.fillMaxWidth().background(Color.Black) else Modifier.fillMaxWidth().drawBehind {
         // the list fades out under the bar
